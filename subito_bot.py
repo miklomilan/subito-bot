@@ -127,8 +127,33 @@ SEARCH_TARGETS = [
 EXCLUDE_KEYWORDS = [
     "cover", "custodia", "vetro temperato", "pellicola", "scatola", "box",
     "solo scatola", "cavo", "alimentatore", "caricatore", "scocca", "case",
-    "bloccato icloud", "blocco icloud"
 ]
+
+# --- BLOCCATI ICLOUD ---
+# Segnalati con l'etichetta ⚠️ ICLOUD (utili come ricambi). Prezzo minimo come
+# per gli annunci da riparare. Attenzione: possono essere dispositivi rubati.
+ICLOUD_KEYWORDS = [
+    "bloccato icloud", "blocco icloud", "icloud bloccato", "bloccato su icloud",
+    "bloccato da icloud", "con icloud", "icloud attivo", "icloud lock", "icloud locked",
+    "activation lock", "blocco attivazione", "account bloccato", "bloccato account",
+    "id apple bloccato", "bloccato id apple", "bloccato apple id", "apple id bloccato",
+]
+
+# --- 6. ANNUNCI DA RIPARARE / PER RICAMBI ---
+# Se il titolo contiene una di queste parole, l'annuncio viene segnalato come
+# "DA RIPARARE / RICAMBI" e il prezzo minimo scende a REPAIR_MIN_PRICE
+# (i pezzi rotti costano poco). Il prezzo massimo resta quello del modello.
+REPAIR_KEYWORDS = [
+    "rotto", "rotta", "rotti", "guasto", "guasta", "danneggiato", "danneggiata",
+    "difettoso", "difettosa", "non funzionante", "non funziona", "non va",
+    "non si accende", "non accende", "da riparare", "per riparare", "da sistemare",
+    "per ricambi", "ricambi", "ricambio", "per pezzi", "pezzi di ricambio",
+    "schermo rotto", "display rotto", "vetro rotto", "schermo spaccato", "crepato",
+    "lcd rotto", "touch non funziona", "face id non", "faceid non", "no face id",
+    "batteria da cambiare", "batteria esausta", "scheda madre", "bagnato",
+    "caduto in acqua", "da revisionare", "leggere descrizione", "leggi descrizione",
+]
+REPAIR_MIN_PRICE = 10
 
 
 # ---------------------------------------------------------------------------
@@ -455,11 +480,22 @@ def check_target(target, seen_list, seen_set, silent):
         if not matched_model:
             continue
 
-        # 4. Controllo convenienza
+        # 4. Controllo convenienza (gli annunci da riparare hanno un minimo più basso)
         limits = models_dict[matched_model]
-        if limits["min_price"] <= price_num <= limits["max_price"]:
+        is_icloud = any(k in title_lower for k in ICLOUD_KEYWORDS)
+        is_repair = is_icloud or any(k in title_lower for k in REPAIR_KEYWORDS)
+        min_price = REPAIR_MIN_PRICE if is_repair else limits["min_price"]
+        if min_price <= price_num <= limits["max_price"]:
+            model_up = html_escape(matched_model.upper())
+            if is_icloud:
+                header = (f"⚠️ <b>ICLOUD BLOCCATO / RICAMBI - {model_up}</b>\n"
+                          f"<i>Verifica la provenienza: chiedi scontrino o fattura.</i>")
+            elif is_repair:
+                header = f"🔧 <b>DA RIPARARE / RICAMBI - {model_up}</b>"
+            else:
+                header = f"🔥 <b>AFFARE PRIVATO - {model_up}!</b>"
             msg = (
-                f"🔥 <b>AFFARE PRIVATO - {html_escape(matched_model.upper())}!</b>\n\n"
+                f"{header}\n\n"
                 f"📌 <b>Titolo:</b> {html_escape(title)}\n"
                 f"💶 <b>Prezzo:</b> {html_escape(ad['price'])} (Max: {limits['max_price']} €)\n"
                 f"👤 <b>Venditore:</b> Privato\n"
