@@ -285,10 +285,39 @@ def is_private_seller(it, card_elem=None):
     return True
 
 
+TEXT_KEYS = {"body", "description", "descrizione", "subject", "title", "text", "body_text"}
+
+
 def find_price_deep(obj):
+    """Prezzo dell'annuncio. Prima cerca il campo strutturato del prezzo (features /price),
+    e NON legge mai titolo o descrizione: lì possono esserci altri importi
+    (es. "cover pagata 80€") che non sono il prezzo di vendita."""
+    # 1. Campo strutturato di Subito: features -> uri "/price"
+    feats = obj.get("features") if isinstance(obj, dict) else None
+    if isinstance(feats, dict):
+        feats = list(feats.values())
+    if isinstance(feats, list):
+        for f in feats:
+            if not isinstance(f, dict):
+                continue
+            tag = " ".join(str(f.get(k, "")) for k in ("uri", "key", "label")).lower()
+            if "price" in tag or "prezzo" in tag:
+                vals = f.get("values") or []
+                if vals and isinstance(vals[0], dict):
+                    for vk in ("key", "value"):
+                        raw = str(vals[0].get(vk, ""))
+                        m = re.search(r"\d[\d\.,]*", raw)
+                        if m:
+                            return f"{m.group(0)} €"
+
+    # 2. Ricerca generica, saltando i testi liberi
     candidates = []
 
     def walk(curr, path=""):
+        if isinstance(curr, dict):
+            curr = {k: v for k, v in curr.items()
+                    if str(k).lower() not in TEXT_KEYS
+                    and not (isinstance(v, str) and len(v) > 40)}
         if isinstance(curr, dict):
             is_price_block = False
             for k, v in curr.items():
@@ -313,6 +342,11 @@ def find_price_deep(obj):
                     if m:
                         candidates.append((1, m.group(0).strip()))
                 elif any(p in k_low for p in ["price", "prezzo", "cost", "importo"]):
+                    if isinstance(v, dict):
+                        for sub in v.values():
+                            if isinstance(sub, (int, float)) and 5 <= sub <= 50000:
+                                candidates.append((0, f"{int(sub)} €"))
+                                break
                     if isinstance(v, (int, float)) and 5 <= v <= 50000:
                         candidates.append((2, f"{int(v)} €"))
                     elif isinstance(v, str) and any(c.isdigit() for c in v):
